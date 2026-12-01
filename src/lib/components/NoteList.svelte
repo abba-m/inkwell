@@ -1,17 +1,31 @@
 <script lang="ts">
+	import { filenameToTitle } from '#lib/files';
 	import type { Note } from '#lib/types';
 
 	let {
 		notes,
 		selectedId,
 		onSelect,
-		onCreate
+		onCreate,
+		onImport
 	}: {
 		notes: Note[];
 		selectedId: string | null;
 		onSelect: (id: string) => void;
 		onCreate: () => void;
+		onImport: (files: { title: string; content: string }[]) => void;
 	} = $props();
+
+	let query = $state('');
+	let fileInput: HTMLInputElement | undefined = $state();
+
+	let filteredNotes = $derived.by(() => {
+		const q = query.trim().toLowerCase();
+		if (!q) return notes;
+		return notes.filter(
+			(n) => n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)
+		);
+	});
 
 	function formatDate(iso: string): string {
 		const d = new Date(iso);
@@ -27,17 +41,57 @@
 		const stripped = content.replace(/[#*_`>\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim();
 		return stripped.slice(0, 80);
 	}
+
+	async function handleFilesPicked(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const files = input.files;
+		if (!files || files.length === 0) return;
+
+		const imported = await Promise.all(
+			Array.from(files).map(async (file) => ({
+				title: filenameToTitle(file.name),
+				content: await file.text()
+			}))
+		);
+		onImport(imported);
+		input.value = '';
+	}
 </script>
 
 <div class="list-wrap">
-	<button class="primary new-btn" onclick={onCreate}>+ New note</button>
+	<div class="actions-row">
+		<button class="primary new-btn" onclick={onCreate}>+ New note</button>
+		<button class="ghost" onclick={() => fileInput?.click()} title="Import .md files">
+			Import
+		</button>
+		<input
+			bind:this={fileInput}
+			type="file"
+			accept=".md,.markdown,.txt,text/markdown,text/plain"
+			multiple
+			hidden
+			onchange={handleFilesPicked}
+		/>
+	</div>
+
+	{#if notes.length > 0}
+		<input
+			type="text"
+			class="search"
+			placeholder="Search notes…"
+			bind:value={query}
+			aria-label="Search notes"
+		/>
+	{/if}
 
 	{#if notes.length === 0}
-		<p class="empty">No notes yet. Create one, or sync to a device that has some.</p>
+		<p class="empty">No notes yet. Create one, import a .md file, or sync to a device that has some.</p>
+	{:else if filteredNotes.length === 0}
+		<p class="empty">No notes match "{query}".</p>
 	{/if}
 
 	<ul>
-		{#each notes as note (note.id)}
+		{#each filteredNotes as note (note.id)}
 			<li>
 				<button
 					class="note-item"
@@ -63,9 +117,20 @@
 		min-width: 0;
 	}
 
+	.actions-row {
+		display: flex;
+		gap: 0.5rem;
+		margin-bottom: 0.6rem;
+	}
+
 	.new-btn {
-		margin-bottom: 0.75rem;
+		flex: 1;
+	}
+
+	.search {
 		width: 100%;
+		margin-bottom: 0.75rem;
+		font-size: 0.85rem;
 	}
 
 	.empty {

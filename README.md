@@ -21,6 +21,12 @@ or on rough paper).
   notes. Share your own ID/QR the same way so another device can see yours.
 - Storage is a single SQLite file on disk (`better-sqlite3`) — no external
   database required.
+- **Copy**: copies the whole note (title as a heading + Markdown body) to the
+  clipboard, e.g. to paste into Slack or another app.
+- **Export .md**: downloads the current note's body as `<title>.md`.
+- **Import**: pick one or more `.md`/`.markdown`/`.txt` files and each becomes
+  a new note (filename → title, file contents → body).
+- **Search**: filters the note list by title or body text as you type.
 
 ## Developing
 

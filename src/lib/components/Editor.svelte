@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { renderMarkdown } from '#lib/markdown';
+	import { downloadTextFile, titleToFilename } from '#lib/files';
 	import type { Note } from '#lib/types';
 
 	let {
@@ -60,6 +61,25 @@
 
 	let rendered = $derived(renderMarkdown(content));
 
+	let copyLabel: 'Copy' | 'Copied!' | 'Copy failed' = $state('Copy');
+	let copyResetTimer: ReturnType<typeof setTimeout> | undefined;
+
+	async function handleCopy() {
+		const text = title.trim() ? `# ${title}\n\n${content}` : content;
+		try {
+			await navigator.clipboard.writeText(text);
+			copyLabel = 'Copied!';
+		} catch {
+			copyLabel = 'Copy failed';
+		}
+		clearTimeout(copyResetTimer);
+		copyResetTimer = setTimeout(() => (copyLabel = 'Copy'), 1500);
+	}
+
+	function handleExport() {
+		downloadTextFile(`${titleToFilename(title)}.md`, content);
+	}
+
 	async function handleDelete() {
 		if (!confirmingDelete) {
 			confirmingDelete = true;
@@ -87,6 +107,8 @@
 				>
 			</div>
 			<span class="status">{status === 'saving' ? 'Saving…' : status === 'saved' ? 'Saved' : ''}</span>
+			<button class="ghost" onclick={handleCopy}>{copyLabel}</button>
+			<button class="ghost" onclick={handleExport}>Export .md</button>
 			<button class="danger" onclick={handleDelete}>
 				{confirmingDelete ? 'Confirm delete?' : 'Delete'}
 			</button>

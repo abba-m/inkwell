@@ -43,6 +43,14 @@
 		selectedId = note.id;
 	}
 
+	async function handleImport(files: { title: string; content: string }[]) {
+		const created = await Promise.all(
+			files.map((f) => createNoteApi(syncId, f.title, f.content))
+		);
+		notes = [...created, ...notes];
+		selectedId = created[0]?.id ?? selectedId;
+	}
+
 	async function handleSave(id: string, title: string, content: string) {
 		const updated = await updateNoteApi(syncId, id, title, content);
 		notes = notes
@@ -83,7 +91,13 @@
 	{:else}
 		<div class="layout">
 			<aside>
-				<NoteList {notes} {selectedId} onSelect={(id) => (selectedId = id)} onCreate={handleCreate} />
+				<NoteList
+					{notes}
+					{selectedId}
+					onSelect={(id) => (selectedId = id)}
+					onCreate={handleCreate}
+					onImport={handleImport}
+				/>
 			</aside>
 			<main>
 				{#if selectedNote}

@@ -1,5 +1,8 @@
 node_modules
 
+# SQLite data (runtime, not version-controlled)
+/data
+
 # Output
 .output
 .vercel

@@ -1,56 +1,75 @@
-# sv
+# Inkwell
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+A small, no-login notes app. Write in Markdown, synced across devices by a
+sync ID instead of an account — type one in, or scan a QR code.
 
-## Creating a project
+Built with SvelteKit 5 + a tiny SQLite-backed API, set in
+[Bricolage Grotesque](https://fonts.google.com/specimen/Bricolage+Grotesque),
+a Google Font designed around ink-trap detailing (the notched corners
+traditionally cut into bold type so ink doesn't fill them in at small sizes
+or on rough paper).
 
-If you're seeing this, you've probably already done this step. Congrats!
+## Features
 
-```sh
-# create a new project
-npx sv create my-app
-```
-
-To recreate this project with the same configuration:
-
-```sh
-# recreate this project
-npx sv@1.7.1 create --template minimal --types ts --install npm inkwell
-```
-
-## Adding features
-
-Add features to your project with `sv add`:
-
-```sh
-npx sv add
-```
-
-For example, to add Tailwind CSS:
-
-```sh
-npx sv add tailwindcss
-```
+- Full CRUD on notes (title + Markdown body), autosaved as you type
+- Markdown is rendered live (via `marked`) and sanitized (via `DOMPurify`)
+- No accounts: every browser gets a permanent random device ID (stored in
+  `localStorage`). Notes are grouped by a "sync ID", which defaults to your
+  device's own ID.
+- To see notes from another device, open **Sync**, enter its ID (or scan its
+  QR code with your camera), and your app switches context to that pool of
+  notes. Share your own ID/QR the same way so another device can see yours.
+- Storage is a single SQLite file on disk (`better-sqlite3`) — no external
+  database required.
 
 ## Developing
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
-
 ```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
+npm install
 npm run dev -- --open
 ```
 
-## Building
+This runs the SvelteKit dev server (Vite) with the API routes and SQLite
+database both served from the same process. The database file is created on
+first run at `data/inkwell.db` (gitignored — it's local runtime data, not
+part of the source).
 
-To create a production version of your app:
+## Building / running in production
 
 ```sh
 npm run build
+node build
 ```
 
-You can preview the production build with `npm run preview`.
+This project uses `@sveltejs/adapter-node`, so `npm run build` produces a
+standalone Node server in `build/`. Set `PORT` (and `ORIGIN` if serving over
+HTTPS behind a proxy) as needed; see the
+[adapter-node docs](https://svelte.dev/docs/kit/adapter-node).
 
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+## How sync works
+
+There's no auth and no server-side notion of a "user" — just a `device_id`
+column on each note. The client:
+
+1. Generates a random UUID the first time it loads, and keeps it forever in
+   `localStorage` as `inkwell.ownDeviceId`.
+2. Uses a second `localStorage` value, `inkwell.activeSyncId`, as the key it
+   actually queries the API with. This defaults to the device's own ID.
+3. Lets you overwrite `activeSyncId` at any time (by typing an ID or
+   scanning a QR code), which just repoints the app at a different note
+   pool. "Use this device's own ID instead" switches back.
+
+Because everything hinges on knowing the ID, anyone with it can read/write
+that pool of notes — there's no password. That's an intentional trade-off
+for a zero-setup personal tool, not meant for sensitive data.
+
+## Project layout
+
+```
+src/lib/server/db.ts        SQLite access (better-sqlite3)
+src/routes/api/notes/       REST-ish CRUD endpoints
+src/lib/deviceId.ts         device/sync ID persistence (client-side)
+src/lib/markdown.ts         marked + DOMPurify rendering
+src/lib/components/         Editor, NoteList, SyncModal (QR generate/scan)
+src/routes/+page.svelte     main app shell
+```

@@ -1,26 +1,41 @@
-import Database from 'better-sqlite3';
+import { createClient, type Client } from '@libsql/client';
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
+import { TURSO_AUTH_TOKEN, TURSO_DATABASE_URL } from '$app/env/private';
 import type { Note } from '#lib/types';
 
-const dataDir = path.resolve('data');
-fs.mkdirSync(dataDir, { recursive: true });
+// Turso (hosted libSQL) in production via TURSO_DATABASE_URL/TURSO_AUTH_TOKEN;
+// falls back to a local SQLite file for development when they're unset.
+// Created and migrated lazily (on first real query) rather than at module
+// load time, since build/route-analysis steps also import this module.
+let client: Client | undefined;
+let ready: Promise<void> | undefined;
 
-const db = new Database(path.join(dataDir, 'inkwell.db'));
-db.pragma('journal_mode = WAL');
-
-db.exec(`
-	CREATE TABLE IF NOT EXISTS notes (
-		id TEXT PRIMARY KEY,
-		device_id TEXT NOT NULL,
-		title TEXT NOT NULL,
-		content TEXT NOT NULL DEFAULT '',
-		created_at TEXT NOT NULL,
-		updated_at TEXT NOT NULL
+function getClient(): Client {
+	client ??= createClient(
+		TURSO_DATABASE_URL
+			? { url: TURSO_DATABASE_URL, authToken: TURSO_AUTH_TOKEN }
+			: { url: 'file:data/inkwell.db' }
 	);
-	CREATE INDEX IF NOT EXISTS idx_notes_device_id ON notes(device_id);
-`);
+	return client;
+}
+
+function getDb(): Promise<Client> {
+	ready ??= (async () => {
+		const db = getClient();
+		await db.execute(`
+			CREATE TABLE IF NOT EXISTS notes (
+				id TEXT PRIMARY KEY,
+				device_id TEXT NOT NULL,
+				title TEXT NOT NULL,
+				content TEXT NOT NULL DEFAULT '',
+				created_at TEXT NOT NULL,
+				updated_at TEXT NOT NULL
+			)
+		`);
+		await db.execute(`CREATE INDEX IF NOT EXISTS idx_notes_device_id ON notes(device_id)`);
+	})();
+	return ready.then(() => client!);
+}
 
 interface NoteRow {
 	id: string;
@@ -42,60 +57,57 @@ function toNote(row: NoteRow): Note {
 	};
 }
 
-const statements = {
-	list: db.prepare('SELECT * FROM notes WHERE device_id = ? ORDER BY updated_at DESC'),
-	get: db.prepare('SELECT * FROM notes WHERE device_id = ? AND id = ?'),
-	insert: db.prepare(
-		'INSERT INTO notes (id, device_id, title, content, created_at, updated_at) VALUES (@id, @device_id, @title, @content, @created_at, @updated_at)'
-	),
-	update: db.prepare(
-		'UPDATE notes SET title = @title, content = @content, updated_at = @updated_at WHERE device_id = @device_id AND id = @id'
-	),
-	delete: db.prepare('DELETE FROM notes WHERE device_id = ? AND id = ?')
-};
-
-export function listNotes(deviceId: string): Note[] {
-	return (statements.list.all(deviceId) as NoteRow[]).map(toNote);
+export async function listNotes(deviceId: string): Promise<Note[]> {
+	const db = await getDb();
+	const result = await db.execute({
+		sql: 'SELECT * FROM notes WHERE device_id = ? ORDER BY updated_at DESC',
+		args: [deviceId]
+	});
+	return (result.rows as unknown as NoteRow[]).map(toNote);
 }
 
-export function getNote(deviceId: string, id: string): Note | undefined {
-	const row = statements.get.get(deviceId, id) as NoteRow | undefined;
+export async function getNote(deviceId: string, id: string): Promise<Note | undefined> {
+	const db = await getDb();
+	const result = await db.execute({
+		sql: 'SELECT * FROM notes WHERE device_id = ? AND id = ?',
+		args: [deviceId, id]
+	});
+	const row = result.rows[0] as unknown as NoteRow | undefined;
 	return row ? toNote(row) : undefined;
 }
 
-export function createNote(deviceId: string, title: string, content: string): Note {
+export async function createNote(deviceId: string, title: string, content: string): Promise<Note> {
+	const db = await getDb();
 	const now = new Date().toISOString();
 	const id = randomUUID();
-	statements.insert.run({
-		id,
-		device_id: deviceId,
-		title,
-		content,
-		created_at: now,
-		updated_at: now
+	await db.execute({
+		sql: 'INSERT INTO notes (id, device_id, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+		args: [id, deviceId, title, content, now, now]
 	});
-	return getNote(deviceId, id)!;
+	return (await getNote(deviceId, id))!;
 }
 
-export function updateNote(
+export async function updateNote(
 	deviceId: string,
 	id: string,
 	title: string,
 	content: string
-): Note | undefined {
+): Promise<Note | undefined> {
+	const db = await getDb();
 	const now = new Date().toISOString();
-	const result = statements.update.run({
-		id,
-		device_id: deviceId,
-		title,
-		content,
-		updated_at: now
+	const result = await db.execute({
+		sql: 'UPDATE notes SET title = ?, content = ?, updated_at = ? WHERE device_id = ? AND id = ?',
+		args: [title, content, now, deviceId, id]
 	});
-	if (result.changes === 0) return undefined;
+	if (result.rowsAffected === 0) return undefined;
 	return getNote(deviceId, id);
 }
 
-export function deleteNote(deviceId: string, id: string): boolean {
-	const result = statements.delete.run(deviceId, id);
-	return result.changes > 0;
+export async function deleteNote(deviceId: string, id: string): Promise<boolean> {
+	const db = await getDb();
+	const result = await db.execute({
+		sql: 'DELETE FROM notes WHERE device_id = ? AND id = ?',
+		args: [deviceId, id]
+	});
+	return result.rowsAffected > 0;
 }

@@ -6,7 +6,7 @@ export const GET: RequestHandler = async ({ url, params }) => {
 	const deviceId = url.searchParams.get('deviceId');
 	if (!deviceId) throw error(400, 'deviceId is required');
 
-	const note = getNote(deviceId, params.id);
+	const note = await getNote(deviceId, params.id);
 	if (!note) throw error(404, 'Note not found');
 
 	return json(note);
@@ -20,7 +20,7 @@ export const PUT: RequestHandler = async ({ request, params }) => {
 	const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : 'Untitled';
 	const content = typeof body.content === 'string' ? body.content : '';
 
-	const note = updateNote(deviceId, params.id, title, content);
+	const note = await updateNote(deviceId, params.id, title, content);
 	if (!note) throw error(404, 'Note not found');
 
 	return json(note);
@@ -30,7 +30,7 @@ export const DELETE: RequestHandler = async ({ url, params }) => {
 	const deviceId = url.searchParams.get('deviceId');
 	if (!deviceId) throw error(400, 'deviceId is required');
 
-	const ok = deleteNote(deviceId, params.id);
+	const ok = await deleteNote(deviceId, params.id);
 	if (!ok) throw error(404, 'Note not found');
 
 	return json({ success: true });

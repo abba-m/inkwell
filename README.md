@@ -19,8 +19,9 @@ or on rough paper).
 - To see notes from another device, open **Sync**, enter its ID (or scan its
   QR code with your camera), and your app switches context to that pool of
   notes. Share your own ID/QR the same way so another device can see yours.
-- Storage is a single SQLite file on disk (`better-sqlite3`) — no external
-  database required.
+- Storage is SQLite via `@libsql/client` — a local file for development, or
+  a hosted [Turso](https://turso.tech) database in production (see
+  **Deploying** below).
 - **Copy**: copies the whole note (title as a heading + Markdown body) to the
   clipboard, e.g. to paste into Slack or another app.
 - **Export .md**: downloads the current note's body as `<title>.md`.
@@ -35,22 +36,46 @@ npm install
 npm run dev -- --open
 ```
 
-This runs the SvelteKit dev server (Vite) with the API routes and SQLite
-database both served from the same process. The database file is created on
-first run at `data/inkwell.db` (gitignored — it's local runtime data, not
-part of the source).
+This runs the SvelteKit dev server (Vite) with the API routes and database
+both served from the same process. With no `TURSO_DATABASE_URL` set (the
+default — see `.env.example`), notes are stored in a local SQLite file
+created on first run at `data/inkwell.db` (gitignored — it's local runtime
+data, not part of the source).
 
-## Building / running in production
+## Deploying (Netlify + Turso)
+
+This project uses `@sveltejs/adapter-netlify`, so `npm run build` targets
+Netlify's serverless functions directly — just connect the repo on
+[netlify.com](https://app.netlify.com) (build command `npm run build`,
+publish directory `build` — adapter-netlify fills these in automatically if
+you deploy via `netlify.toml`/the Netlify UI defaults for SvelteKit).
+
+Netlify Functions have no persistent disk, so a local SQLite **file** doesn't
+work there — each request can land on a different, throwaway filesystem.
+Instead, point the app at [Turso](https://turso.tech), a hosted SQLite-
+compatible database that `@libsql/client` talks to over HTTP, exactly the
+same code path as the local file:
 
 ```sh
-npm run build
-node build
+# one-time: install the CLI and sign up/log in (opens a browser)
+brew install tursodatabase/tap/turso   # or see https://docs.turso.tech/cli/installation
+turso auth signup                      # or: turso auth login
+
+# create a database and get its connection details
+turso db create inkwell
+turso db show inkwell --url            # -> TURSO_DATABASE_URL
+turso db tokens create inkwell         # -> TURSO_AUTH_TOKEN
 ```
 
-This project uses `@sveltejs/adapter-node`, so `npm run build` produces a
-standalone Node server in `build/`. Set `PORT` (and `ORIGIN` if serving over
-HTTPS behind a proxy) as needed; see the
-[adapter-node docs](https://svelte.dev/docs/kit/adapter-node).
+Then, in the Netlify dashboard under **Site configuration → Environment
+variables**, add:
+
+- `TURSO_DATABASE_URL` — the `libsql://...` URL from `turso db show`
+- `TURSO_AUTH_TOKEN` — the token from `turso db tokens create`
+
+Redeploy (or trigger a new deploy) after setting them. Locally, leave both
+unset and it keeps using the local SQLite file — no Turso account needed for
+day-to-day development.
 
 ## How sync works
 
@@ -73,7 +98,8 @@ for a zero-setup personal tool, not meant for sensitive data.
 ## Project layout
 
 ```
-src/lib/server/db.ts        SQLite access (better-sqlite3)
+src/env.ts                  declares TURSO_DATABASE_URL / TURSO_AUTH_TOKEN
+src/lib/server/db.ts        SQLite access (@libsql/client, lazy-initialized)
 src/routes/api/notes/       REST-ish CRUD endpoints
 src/lib/deviceId.ts         device/sync ID persistence (client-side)
 src/lib/markdown.ts         marked + DOMPurify rendering

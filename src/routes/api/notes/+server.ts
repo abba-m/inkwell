@@ -6,7 +6,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	const deviceId = url.searchParams.get('deviceId');
 	if (!deviceId) throw error(400, 'deviceId is required');
 
-	return json(listNotes(deviceId));
+	return json(await listNotes(deviceId));
 };
 
 export const POST: RequestHandler = async ({ request }) => {
@@ -17,5 +17,5 @@ export const POST: RequestHandler = async ({ request }) => {
 	const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : 'Untitled';
 	const content = typeof body.content === 'string' ? body.content : '';
 
-	return json(createNote(deviceId, title, content), { status: 201 });
+	return json(await createNote(deviceId, title, content), { status: 201 });
 };

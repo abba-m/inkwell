@@ -57,8 +57,9 @@ HTTPS behind a proxy) as needed; see the
 There's no auth and no server-side notion of a "user" — just a `device_id`
 column on each note. The client:
 
-1. Generates a random UUID the first time it loads, and keeps it forever in
-   `localStorage` as `inkwell.ownDeviceId`.
+1. Generates a short 6-character code (from a 32-symbol alphabet with
+   look-alike characters removed) the first time it loads, and keeps it
+   forever in `localStorage` as `inkwell.ownDeviceId`.
 2. Uses a second `localStorage` value, `inkwell.activeSyncId`, as the key it
    actually queries the API with. This defaults to the device's own ID.
 3. Lets you overwrite `activeSyncId` at any time (by typing an ID or

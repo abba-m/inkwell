@@ -80,7 +80,7 @@
 	<header>
 		<h1 class="ink-heading">Inkwell</h1>
 		<button class="ghost" onclick={() => (showSync = true)}>
-			Sync <code class="id-chip">{syncId.slice(0, 8)}</code>
+			Sync <code class="id-chip">{syncId}</code>
 		</button>
 	</header>
 

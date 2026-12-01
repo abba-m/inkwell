@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import QRCode from 'qrcode';
-	import { getOwnDeviceId, resetActiveSyncIdToOwnDevice, setActiveSyncId } from '#lib/deviceId';
+	import { ID_LENGTH, getOwnDeviceId, resetActiveSyncIdToOwnDevice, setActiveSyncId } from '#lib/deviceId';
 
 	let {
 		activeSyncId,
@@ -40,10 +40,9 @@
 	}
 
 	function applySync(id: string) {
-		const trimmed = id.trim();
-		if (!trimmed) return;
-		setActiveSyncId(trimmed);
-		onSync(trimmed);
+		if (!id.trim()) return;
+		const normalized = setActiveSyncId(id);
+		onSync(normalized);
 	}
 
 	function useOwnDevice() {
@@ -132,7 +131,7 @@
 		{#if mode === 'show'}
 			<section class="block">
 				<h3>Currently syncing as</h3>
-				<code class="id">{activeSyncId}</code>
+				<code class="id code-style">{activeSyncId}</code>
 				{#if qrDataUrl}
 					<img src={qrDataUrl} alt="QR code for this sync ID" class="qr" />
 				{/if}
@@ -146,9 +145,13 @@
 				<div class="row">
 					<input
 						type="text"
+						class="code-style"
 						bind:value={inputValue}
-						placeholder="Paste or type a sync ID…"
+						placeholder={'-'.repeat(ID_LENGTH)}
+						maxlength={ID_LENGTH}
 						spellcheck="false"
+						autocapitalize="characters"
+						onkeydown={(e) => e.key === 'Enter' && applySync(inputValue)}
 					/>
 					<button class="primary" onclick={() => applySync(inputValue)}>Sync</button>
 				</div>
@@ -224,11 +227,22 @@
 	}
 
 	.id {
-		font-size: 0.95rem;
-		word-break: break-all;
 		background: var(--paper-dim);
-		padding: 0.4rem 0.6rem;
+		padding: 0.5rem 0.6rem;
 		border-radius: 6px;
+		text-align: center;
+	}
+
+	.code-style {
+		font-family: 'SF Mono', 'Menlo', monospace;
+		font-size: 1.4rem;
+		font-weight: 700;
+		letter-spacing: 0.3em;
+		text-transform: uppercase;
+	}
+
+	input.code-style {
+		text-align: center;
 	}
 
 	.qr {

@@ -27,17 +27,35 @@
 	// Plain (non-reactive) on purpose: it's read and written inside the same
 	// effect, and making it $state would re-trigger that effect on its own write.
 	let skipNextSave = true;
+	// svelte-ignore state_referenced_locally
+	let lastSyncedAt = note.updatedAt;
+	let editorFocused = $state(false);
 
 	// Reset local editor state whenever a different note is selected.
 	$effect(() => {
 		if (note.id !== currentNoteId) {
 			currentNoteId = note.id;
+			lastSyncedAt = note.updatedAt;
 			title = note.title;
 			content = note.content;
 			status = 'idle';
 			confirmingDelete = false;
 			skipNextSave = true;
 		}
+	});
+
+	// Pick up a change saved from another device for the note we're already
+	// viewing (the list polls and refreshes this same note's props). Only
+	// while nothing local is in flight — never overwrite a keystroke, or an
+	// unfinished sentence, with a stale copy.
+	$effect(() => {
+		if (note.id !== currentNoteId || note.updatedAt === lastSyncedAt) return;
+		if (editorFocused || status === 'saving') return;
+		lastSyncedAt = note.updatedAt;
+		skipNextSave = true;
+		title = note.title;
+		content = note.content;
+		status = 'idle';
 	});
 
 	$effect(() => {
@@ -89,7 +107,11 @@
 	}
 </script>
 
-<div class="editor">
+<div
+	class="editor"
+	onfocusin={() => (editorFocused = true)}
+	onfocusout={() => (editorFocused = false)}
+>
 	<div class="toolbar">
 		<input
 			type="text"

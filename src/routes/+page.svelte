@@ -16,9 +16,28 @@
 
 	let selectedNote = $derived(notes.find((n) => n.id === selectedId) ?? null);
 
-	onMount(async () => {
+	const POLL_INTERVAL_MS = 5000;
+
+	onMount(() => {
 		syncId = getActiveSyncId();
-		await loadNotes();
+		loadNotes();
+
+		// Pick up notes created/edited on another device sharing this sync ID:
+		// a short poll for while the app is open, plus an immediate refresh
+		// whenever the tab/window regains focus.
+		const interval = setInterval(refreshNotes, POLL_INTERVAL_MS);
+		const handleFocus = () => refreshNotes();
+		const handleVisibility = () => {
+			if (!document.hidden) refreshNotes();
+		};
+		window.addEventListener('focus', handleFocus);
+		document.addEventListener('visibilitychange', handleVisibility);
+
+		return () => {
+			clearInterval(interval);
+			window.removeEventListener('focus', handleFocus);
+			document.removeEventListener('visibilitychange', handleVisibility);
+		};
 	});
 
 	async function loadNotes() {
@@ -34,6 +53,21 @@
 			loadError = err instanceof Error ? err.message : 'Could not load notes.';
 		} finally {
 			loading = false;
+		}
+	}
+
+	async function refreshNotes() {
+		// Silent background refresh: leaves loading/error UI alone, and never
+		// touches the open note's own editable content (Editor itself decides
+		// whether it's safe to apply a change there).
+		try {
+			const fresh = await fetchNotes(syncId);
+			notes = fresh;
+			if (selectedId && !fresh.some((n) => n.id === selectedId)) {
+				selectedId = fresh[0]?.id ?? null;
+			}
+		} catch {
+			// Transient failure — try again on the next tick.
 		}
 	}
 
